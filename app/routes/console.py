@@ -1,9 +1,13 @@
+import logging
+
 from flask import Blueprint, current_app, jsonify, render_template, request
 from flask_login import current_user, login_required
 
 from app.decorators import admin_write_required, with_server
 from app.extensions import db
 from app.models import CommandHistory, ConsoleLine
+
+logger = logging.getLogger(__name__)
 
 bp = Blueprint("console", __name__, url_prefix="/servers/<int:server_id>")
 
@@ -44,7 +48,7 @@ def server_console(server_id):
                 try:
                     server.kill_server()
                 except Exception as e:
-                    print(f"Ошибка при убийстве сервера: {e}")
+                    logger.error("[%s] Ошибка при убийстве сервера: %s", server.slug, e)
                     server._log(f"Ошибка при убийстве сервера: {e}")
             elif command == "restart":
                 server.restart_server()

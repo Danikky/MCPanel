@@ -3,6 +3,7 @@ create_app() — фабрика приложения (вместо Flask(__name_
 как было раньше). Даёт нормальный путь для тестов: каждый тест может
 поднять свежий app с чистой in-memory БД через create_app(TestConfig).
 """
+import logging
 import os
 
 try:
@@ -11,17 +12,36 @@ try:
 except ImportError:
     pass  # python-dotenv не обязателен — переменные окружения можно задать и без него
 
-from flask import Flask, g
+from flask import Flask, g, render_template
 from flask_login import current_user
 from flask_socketio import join_room
 
 from app.config import Config
 from app.extensions import csrf, db, login_manager, socketio
 from app.fs_utils import return_main_dir
-from app.models import User, ensure_first_admin, ensure_schema_migrations
+from app.models import User, cleanup_console_output, ensure_first_admin, ensure_schema_migrations
 from app.routes import register_blueprints
 from app.scheduler import TaskScheduler
 from app.server_registry import ServerRegistry
+
+logger = logging.getLogger(__name__)
+
+
+def _setup_logging(debug: bool) -> None:
+    """Настраивает логирование один раз: stdout + уровень из DEBUG.
+    Сторонние библиотеки (werkzeug/engineio) приглушены до WARNING, чтобы
+    не заспамить лог на каждый HTTP-запрос/heartbeat."""
+    root = logging.getLogger()
+    if root.handlers:
+        return  # уже настроено (повторный create_app в тестах)
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter(
+        "%(asctime)s [%(levelname)s] %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S",
+    ))
+    root.addHandler(handler)
+    root.setLevel(logging.DEBUG if debug else logging.INFO)
+    for noisy in ("werkzeug", "engineio.server", "socketio.server", "apscheduler.executors"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
 def create_app(config_class=Config):
@@ -32,6 +52,7 @@ def create_app(config_class=Config):
         static_folder=os.path.join(root, "static"),
     )
     app.config.from_object(config_class)
+    _setup_logging(app.config["DEBUG"])
 
     db.init_app(app)
     login_manager.init_app(app)
@@ -45,6 +66,25 @@ def create_app(config_class=Config):
 
     register_blueprints(app)
 
+    # Глобальные обработчики ошибок — раньше не было вовсе: любой необработанный
+    # exception давал голый HTML Werkzeug, а 404/403 не рендерились штатно.
+    @app.errorhandler(404)
+    def not_found(e):
+        return render_template("error.html", error="Страница не найдена"), 404
+
+    @app.errorhandler(403)
+    def forbidden(e):
+        return render_template("error.html", error="Доступ запрещён"), 403
+
+    @app.errorhandler(500)
+    def internal_error(e):
+        logger.exception("Внутренняя ошибка сервера (500)")
+        return render_template("error.html", error="Внутренняя ошибка сервера"), 500
+
+    @app.errorhandler(413)
+    def too_large(e):
+        return render_template("error.html", error="Файл слишком большой для загрузки"), 413
+
     # Реестр управляемых Minecraft-серверов — один ServerManager на каждую
     # строку Server в БД, создаются лениво (см. app/server_registry.py).
     # Несколько серверов под одной панелью — см. app/routes/servers.py.
@@ -54,6 +94,8 @@ def create_app(config_class=Config):
         db.create_all()
         ensure_schema_migrations()
         ensure_first_admin(app.config["ADMIN_USERNAME"], app.config["ADMIN_PASSWORD"])
+        # Ротация console_output при старте — таблица больше не растёт бесконечно.
+        cleanup_console_output(app.config["CONSOLE_RETENTION_DAYS"])
 
     # Планировщик задач (авто-бекапы/рестарты/команды) — app/scheduler.py.
     # Стартует после db.create_all()/server_registry, потому что джобы сразу
@@ -70,7 +112,7 @@ def create_app(config_class=Config):
 
     @socketio.on('connect', namespace='/server')
     def handle_connect():
-        print("Клиент подключился к WebSocket")
+        logger.debug("Клиент подключился к WebSocket")
 
     @socketio.on('join', namespace='/server')
     def handle_join(data):

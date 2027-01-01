@@ -20,14 +20,88 @@ Self-hosted веб-панель для управления Minecraft-серве
 - **Роли**: `admin` (полный доступ) и `viewer` (только просмотр — без команд, без файлов/бекапов)
 - Мониторинг CPU/RAM/диска в реальном времени
 
+## Интерфейс
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/servers.png" width="100%" alt="Список серверов">
+      <br><b>Список серверов</b> — создание, запуск, остановка, мониторинг
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/settings.png" width="100%" alt="Настройки server.properties">
+      <br><b>Настройки</b> — удобный редактор <code>server.properties</code>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/files.png" width="100%" alt="Файловый менеджер">
+      <br><b>Файлы</b> — загрузка, редактирование, архивы в браузере
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/backups.png" width="100%" alt="Бекапы">
+      <br><b>Бекапы</b> — резервные копии в один клик
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/scheduler.png" width="100%" alt="Планировщик задач">
+      <br><b>Планировщик</b> — автозапуск, рестарт и команды по расписанию
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/core.png" width="100%" alt="Ядро сервера">
+      <br><b>Ядро</b> — Paper / Fabric / Forge / Vanilla, аргументы JVM
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/screenshots/status.png" width="55%" alt="Публичный статус">
+      <br><b>Публичный статус</b> — отдельная страница для игроков, без авторизации
+    </td>
+  </tr>
+</table>
+
 ## Быстрый старт
 
+### Вариант 1: Вручную (Python + venv)
+
 ```bash
-git clone https://github.com/Danikky/MCServerCoreWebUI.git
-cd MCServerCoreWebUI
+git clone https://github.com/Danikky/MCPanel.git
+cd MCPanel
 ./setup.sh     # venv + зависимости + папка server/
 ./launch.sh    # запуск на http://localhost:5245
 ```
+
+### Вариант 2: Docker (рекомендуется для продакшена)
+
+```bash
+git clone https://github.com/Danikky/MCPanel.git
+cd MCPanel
+docker compose up -d
+```
+
+Панель будет доступна на `http://localhost:5245`. Данные (БД, серверы)
+хранятся в папках `./data` и `./servers` рядом с `docker-compose.yml`.
+
+**Первый запуск:** панель создаст администратора и выведет случайный пароль
+в логи — посмотри его через `docker compose logs mcservercore`.
+
+**Обновление:**
+```bash
+docker compose down
+git pull
+docker compose build
+docker compose up -d
+```
+
+**Переменные окружения** задаются в `docker-compose.yml` или через `.env`:
+- `SECRET_KEY` — секрет для сессий (сгенерируй: `python3 -c "import secrets; print(secrets.token_hex(32))"`)
+- `ADMIN_USERNAME` / `ADMIN_PASSWORD` — учётка админа (или оставь пустым для автогенерации)
+- `MCSC_PUBLIC_URL` — публичный адрес панели (для ссылок в установщике)
+
+Полный список переменных — в [.env.example](.env.example).
+
+---
 
 При первом запуске панель сама создаёт администратора и печатает
 случайный пароль в консоль — сохрани его, второй раз он не покажется.
@@ -39,8 +113,11 @@ cd MCServerCoreWebUI
 
 ## Деплой в прод
 
-Отдельный домен + HTTPS + systemd + nginx как reverse proxy для
-WebSocket — пошагово в [DEPLOY.md](DEPLOY.md).
+**Docker** (рекомендуется): `docker compose up -d` — панель, БД и Java в одном
+контейнере, данные в томах. Нюансы nginx/HTTPS — ниже.
+
+**Вручную (systemd + nginx):** отдельный домен + HTTPS + systemd + nginx как
+reverse proxy для WebSocket — пошагово в [DEPLOY.md](DEPLOY.md).
 
 ## Стек
 

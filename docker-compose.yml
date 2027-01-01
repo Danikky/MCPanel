@@ -1,0 +1,28 @@
+# MCServerCore Web UI — Docker Compose
+# Запуск: docker compose up -d
+# Панель будет доступна на http://localhost:5245
+
+services:
+  mcservercore:
+    build: .
+    container_name: mcservercore
+    restart: unless-stopped
+    ports:
+      - "5245:5245"
+    volumes:
+      # Папка серверов (Minecraft-серверы, их файлы, бекапы)
+      - ./servers:/app/servers
+      # База данных и конфигурация
+      - ./data:/app/data
+    environment:
+      # Раскомментируй и заполни под себя:
+      # SECRET_KEY: <сгенерируй: python3 -c "import secrets; print(secrets.token_hex(32))">
+      # ADMIN_USERNAME: admin
+      # ADMIN_PASSWORD: <оставь пустым для автогенерации при первом старте>
+      # MCSC_PUBLIC_URL: https://panel.example.com
+      - MCSC_DEBUG=0
+      - MCSC_CONSOLE_RETENTION_DAYS=30
+    # Если нужен доступ к Minecraft-серверам снаружи — открой порты:
+    # ports:
+    #   - "25565:25565"  # игровой порт
+    #   - "24454:24454/udp"  # Simple Voice Chat

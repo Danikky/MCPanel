@@ -23,10 +23,11 @@ bp = Blueprint("files", __name__, url_prefix="/servers/<int:server_id>/files")
 # проекта, что тут не нужно).
 def _list_dir(server, subpath):
     try:
-        dir_list = fs_utils.get_dir(server.path, fs_utils.under(server.path, subpath))
+        full_path = fs_utils.safe_join(server.path, fs_utils.under(server.path, subpath))
+        dir_list = os.listdir(full_path)
     except (fs_utils.PathEscapeError, FileNotFoundError, NotADirectoryError):
         return None
-    return fs_utils.sort_dir(dir_list)
+    return fs_utils.sort_dir(dir_list, base_dir=full_path)
 
 
 @bp.route("/", defaults={"subpath": ""}, methods=["GET", "POST"])

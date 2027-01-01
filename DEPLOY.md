@@ -13,8 +13,8 @@
 ## 1. Локальный тест
 
 ```bash
-git clone <repo-url> MCServerCoreWebUI
-cd MCServerCoreWebUI
+git clone <repo-url> MCPanel
+cd MCPanel
 ./setup.sh     # venv + зависимости + папка servers/
 ./launch.sh    # запуск на 0.0.0.0:5245
 ```
@@ -81,8 +81,8 @@ sudo su - mcserver
 ### 2.3 Установка приложения
 
 ```bash
-git clone <repo-url> /home/mcserver/MCServerCoreWebUI
-cd /home/mcserver/MCServerCoreWebUI
+git clone <repo-url> /home/mcserver/MCPanel
+cd /home/mcserver/MCPanel
 ./setup.sh
 ```
 
@@ -106,9 +106,9 @@ After=network.target
 Type=simple
 User=mcserver
 Group=mcserver
-WorkingDirectory=/home/mcserver/MCServerCoreWebUI
+WorkingDirectory=/home/mcserver/MCPanel
 Environment=SECRET_KEY=<сгенерированный случайный ключ>
-ExecStart=/home/mcserver/MCServerCoreWebUI/launch.sh
+ExecStart=/home/mcserver/MCPanel/launch.sh
 Restart=on-failure
 RestartSec=5
 
@@ -138,7 +138,7 @@ journalctl -u mcservercore -f          # живые логи
 аплоад файла, а у nginx лимит на размер тела запроса по умолчанию всего
 1 МБ — любой jar крупнее сразу получит `413`. Добавь `client_max_body_size`
 в конфиг (значение — не меньше `MCSC_MAX_UPLOAD_MB` из `.env`, дефолт которого
-1024 МБ):
+4096 МБ):
 
 ```bash
 sudo apt install -y nginx
@@ -151,7 +151,7 @@ server {
     listen 80;
     server_name admin.dan1kkystudio.ru;
 
-    client_max_body_size 1024m;
+    client_max_body_size 4096m;
 
     location / {
         proxy_pass http://127.0.0.1:5245;
@@ -238,7 +238,7 @@ sudo ufw allow 24454/udp     # Simple Voice Chat, если подключаеш�
 ### 2.8 Обновление после деплоя
 
 ```bash
-cd /home/mcserver/MCServerCoreWebUI
+cd /home/mcserver/MCPanel
 git pull
 ./setup.sh                      # подтянет новые зависимости, если есть
 sudo systemctl restart mcservercore

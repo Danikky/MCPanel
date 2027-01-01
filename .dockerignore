@@ -1,0 +1,38 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+.venv
+venv
+*.egg-info
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Локальные данные (не включаем в образ)
+.env
+.flask_secret_key
+DataBase.db
+servers/
+data/
+
+# Документация (не нужна в рантайме)
+docs/
+*.md
+!README.md
+
+# Тесты и временные файлы
+tests/
+*.log
+.tmp/

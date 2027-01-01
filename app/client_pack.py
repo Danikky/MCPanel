@@ -512,9 +512,16 @@ class ClientPack:
     def render_installer_ps1(self, pack_url: str) -> bytes:
         """Сам скрипт установки. UTF-8 с BOM: без BOM Windows PowerShell 5.1
         читает .ps1 в ANSI-кодировке, и вся кириллица превращается в мусор."""
+        # Валидация: URL не должен содержать управляющие символы или переносы
+        # строк — они сломали бы присваивание $PackUrl = '...' в PowerShell.
+        # Одинарные кавычки экранируются ниже (удвоение), но \r/\n/\0 ломают
+        # синтаксис даже в одинарных кавычках.
+        if any(ord(c) < 0x20 or ord(c) == 0x7F for c in pack_url):
+            raise ValueError("pack_url содержит недопустимые управляющие символы")
         template_path = os.path.join(os.path.dirname(__file__), "installer_template.ps1")
         with open(template_path, "r", encoding="utf-8") as f:
             script = f.read()
+        # В PowerShell-одинарных кавычках единственный escape — удвоение кавычки.
         script = script.replace("__PACK_URL__", pack_url.replace("'", "''"))
         return b"\xef\xbb\xbf" + script.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
 

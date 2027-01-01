@@ -2,15 +2,18 @@
 Чистые файловые хелперы без зависимости от Flask/БД. Раньше жили в stmc.py
 вперемешку с sqlite-кодом; здесь — только то, что трогает диск.
 """
+import logging
 import os
 import shutil
 import sys
+
+logger = logging.getLogger(__name__)
 
 
 def return_main_dir() -> str:
     if getattr(sys, 'frozen', False):
         return os.path.dirname(sys.executable)
-    # .../MCServerCoreWebUI/app/fs_utils.py -> .../MCServerCoreWebUI
+    # .../MCPanel/app/fs_utils.py -> .../MCPanel
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -48,7 +51,7 @@ def rename(allowed_root: str, folder_path: str, new_name: str) -> bool:
         os.rename(path, new_path)
         return True
     except Exception as e:
-        print(f"Ошибка переименования: {e}")
+        logger.error("Ошибка переименования: %s", e)
         return False
 
 
@@ -64,7 +67,7 @@ def delete(allowed_root: str, folder_path: str) -> bool:
             shutil.rmtree(path)
             return True
     except Exception as e:
-        print(f"Ошибка удаления: {e}")
+        logger.error("Ошибка удаления: %s", e)
         return False
 
 
@@ -126,7 +129,7 @@ def make(allowed_root: str, folder_path: str, is_directory: bool) -> bool:
             pass
         return True
     except Exception as e:
-        print(f"Ошибка при создании файла/директории: {e}")
+        logger.error("Ошибка при создании файла/директории: %s", e)
         return False
 
 
@@ -142,10 +145,20 @@ def clone_dir(path: str, to_path: str, overwrite: bool = False, ignore=None):
     shutil.copytree(path, to_path, ignore=ignore)
 
 
-def sort_dir(dir_list: list) -> list:
-    """Сортирует директории по типу — папки раньше файлов."""
-    dirs = [i for i in dir_list if "." not in i]
-    files = [i for i in dir_list if "." in i]
+def sort_dir(dir_list: list, base_dir: str = "") -> list:
+    """Сортирует список — папки раньше файлов.
+
+    base_dir: если передан, тип определяется через os.path.isdir() (надёжно —
+    папка с точкой в имени вроде "config.backup" больше не считается файлом,
+    и файл без расширения не считается папкой). Без base_dir — старый fallback
+    по наличию точки в имени (неточно, оставлен для совместимости).
+    """
+    if base_dir:
+        dirs = [i for i in dir_list if os.path.isdir(os.path.join(base_dir, i))]
+        files = [i for i in dir_list if not os.path.isdir(os.path.join(base_dir, i))]
+    else:
+        dirs = [i for i in dir_list if "." not in i]
+        files = [i for i in dir_list if "." in i]
     return dirs + files
 
 

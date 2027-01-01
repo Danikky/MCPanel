@@ -11,6 +11,7 @@ kill, чтение консоли, отправка команд) и файла�
 """
 import datetime as dt
 import json
+import logging
 import os
 import re
 import shutil
@@ -26,6 +27,8 @@ from werkzeug.utils import secure_filename
 from app import fs_utils
 from app.extensions import db, socketio
 from app.models import ConsoleLine, PlayerEvent, Server
+
+logger = logging.getLogger(__name__)
 
 
 class ServerManager:
@@ -76,7 +79,9 @@ class ServerManager:
         со строкой в live-обновление по сокету (см. get_console_output),
         иначе фронту нечем сопоставлять живые строки с пагинацией истории
         (/servers/<id>/console/history?before_id=...)."""
-        print(f"[{self.slug}] {line}")
+        # Эхо строки консоли в лог — на DEBUG (строка и так пишется в БД и
+        # показывается в UI; в INFO-логе это лишь шум от каждого тика сервера).
+        logger.debug("[%s] %s", self.slug, line)
         with self.app.app_context():
             entry = ConsoleLine(server_id=self.id, line=line)
             db.session.add(entry)
@@ -97,7 +102,7 @@ class ServerManager:
     def start_server(self):
         self.core = self._detect_core()
         if self.core:
-            print(f"{self.core} обнаружено")
+            logger.info("[%s] Ядро обнаружено: %s", self.slug, self.core)
         else:
             # Только .sh — запускаем всегда через bash (см. arg ниже), .bat
             # им в принципе не исполнить (это баг, а не кроссплатформенность:
@@ -107,7 +112,7 @@ class ServerManager:
             scripts = sorted(f for f in os.listdir(self.path) if f.lower().endswith(".sh"))
             if scripts:
                 self.start_file = scripts[0]
-                print(f"Обнаружен файл запуска: {self.start_file}")
+                logger.info("[%s] Обнаружен файл запуска: %s", self.slug, self.start_file)
                 self._log(f"Обнаружен файл запуска: {self.start_file}")
 
         arg = ["java", "-Dsun.stdout.encoding=UTF-8", f"-Xmx{self.java_xmx}",
@@ -433,12 +438,12 @@ class ServerManager:
         except FileNotFoundError:
             return default
         except (json.JSONDecodeError, OSError) as e:
-            print(f"Ошибка при чтении {json_file}: {e}")
+            logger.error("[%s] Ошибка при чтении %s: %s", self.slug, json_file, e)
             return default
 
     def update_players_data(self):
         return {
-            "usercaсhe": list(self.get_json("usercache.json")),
+            "usercache": list(self.get_json("usercache.json")),
             "whitelist": [x["name"] for x in self.get_json("whitelist.json")],
             "oplist": [x["name"] for x in self.get_json("ops.json")],
             "banlist": [x["name"] for x in self.get_json("banned-players.json")],
@@ -453,6 +458,16 @@ class ServerManager:
         return fs_utils.get_dir(backups_dir, backups_dir)
 
     def create_backup(self, name):
+        # Перед бэкапом работающего сервера — save-all, чтобы мир был сброшен
+        # на диск целиком; иначе копия может поймать чанки в полусостоянии
+        # (частично записанные region-файлы) и битый world при восстановлении.
+        if self.is_server_running():
+            try:
+                self.send_command_direct("save-all")
+                time.sleep(3)  # даём серверу время дописать чанки на диск
+            except Exception:
+                pass  # не удалось — бэкапим как есть, это не блокер
+
         # name приходит из формы — не доверяем ему как части пути, только как
         # имени файла: убираем разделители пути, чтобы нельзя было выйти за
         # пределы backups/ через "../".

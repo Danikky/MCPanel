@@ -4,6 +4,8 @@ SQLAlchemy-модели. Раньше это были сырые sqlite3-зап�
 модели с полями по имени, и роль пользователя — часть схемы, а не что-то
 навешанное сбоку.
 """
+import datetime as dt
+import logging
 import re
 import secrets
 
@@ -11,6 +13,8 @@ from flask_login import UserMixin
 from werkzeug.security import generate_password_hash
 
 from app.extensions import db
+
+logger = logging.getLogger(__name__)
 
 ROLE_ADMIN = "admin"
 ROLE_VIEWER = "viewer"
@@ -206,11 +210,29 @@ def ensure_first_admin(username: str, password: str | None) -> None:
     db.session.add(admin)
     db.session.commit()
     if generated:
-        print("=" * 60)
-        print(f" Создан первый администратор: {username}")
-        print(f" Пароль (сохрани, больше нигде не показывается): {password}")
-        print(" Смени пароль после первого входа.")
-        print("=" * 60)
+        # Пароль показывается ровно один раз — это startup-сообщение, которое
+        # admin должен увидеть в логе/терминале. WARNING, чтобы гарантированно
+        # прошло даже при фильтровании INFO.
+        logger.warning("=" * 60)
+        logger.warning("Создан первый администратор: %s", username)
+        logger.warning("Пароль (сохрани, больше нигде не показывается): %s", password)
+        logger.warning("Смени пароль после первого входа.")
+        logger.warning("=" * 60)
+
+
+def cleanup_console_output(retention_days: int = 30) -> int:
+    """Ротация таблицы console_output: удаляет строки консоли старше
+    retention_days. Без этого таблица росла бесконечно (каждый тик сервера —
+    строка). Вызывается при старте приложения; retention настраивается через
+    MCSC_CONSOLE_RETENTION_DAYS. Возвращает число удалённых строк."""
+    if retention_days <= 0:
+        return 0
+    cutoff = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - dt.timedelta(days=retention_days)
+    deleted = ConsoleLine.query.filter(ConsoleLine.created_at < cutoff).delete()
+    db.session.commit()
+    if deleted:
+        logger.info("console_output: удалено %s строк старше %s дн.", deleted, retention_days)
+    return deleted
 
 
 def _slugify(name: str) -> str:

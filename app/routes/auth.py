@@ -1,3 +1,5 @@
+import time
+
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
 from flask_login import login_required, login_user, logout_user
 from sqlalchemy.exc import IntegrityError
@@ -7,6 +9,32 @@ from app.extensions import db
 from app.models import ROLE_VIEWER, User
 
 bp = Blueprint("auth", __name__)
+
+# Простой in-memory rate-limiter для логина: не более MAX_ATTEMPTS попыток
+# за WINDOW секунд с одного IP. Без внешних зависимостей (redis и т.п.) —
+# для self-hosted панели этого достаточно. Сбрасывается при рестарте.
+_RATE_WINDOW = 60  # секунд
+_RATE_MAX_ATTEMPTS = 10  # максимум попыток за окно
+_login_attempts: dict[str, list[float]] = {}
+
+
+def _is_rate_limited(ip: str) -> bool:
+    now = time.time()
+    attempts = _login_attempts.get(ip, [])
+    # Убираем попытки старше окна
+    attempts = [t for t in attempts if now - t < _RATE_WINDOW]
+    _login_attempts[ip] = attempts
+    return len(attempts) >= _RATE_MAX_ATTEMPTS
+
+
+def _record_attempt(ip: str) -> None:
+    _login_attempts.setdefault(ip, []).append(time.time())
+    # Не даём словарю расти бесконечно
+    if len(_login_attempts) > 10000:
+        cutoff = time.time() - _RATE_WINDOW
+        dead = [k for k, v in _login_attempts.items() if not any(t > cutoff for t in v)]
+        for k in dead:
+            del _login_attempts[k]
 
 
 @bp.route('/register', methods=['GET', 'POST'])
@@ -35,6 +63,11 @@ def register():
 @bp.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
+        ip = request.remote_addr or "unknown"
+        if _is_rate_limited(ip):
+            flash("Слишком много попыток входа. Подождите минуту.")
+            return render_template('login.html'), 429
+        _record_attempt(ip)
         username = request.form['username']
         password = request.form['password']
         user = User.query.filter_by(username=username).first()
